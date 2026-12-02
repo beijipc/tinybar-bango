@@ -37,24 +37,33 @@
       const ctx = Array.isArray(r[0]) ? r[0] : [];
       const action = Number(ctx[1]);
       const ts = Array.isArray(r[3]) && typeof r[3][0] === "number" ? r[3][0] * 1000 : null;
-      if (r[2] == null && ts == null) return null;
-      const pct = Math.max(0, Math.min(100, Math.round(Number(r[2]) || 0)));
+      const hasPct = r[2] != null && r[2] !== "";
+      if (!hasPct && ts == null) return null;
+      const pct = hasPct ? Math.max(0, Math.min(100, Math.round(Number(r[2]) || 0))) : null;
       return { action: Number.isFinite(action) ? action : -1, unit: Number(r[1]), pct, resetsAt: ts };
     }).filter(Boolean);
 
     if (!rows.length) return null;
-    // Prefer action===2 compute rows, fallback to any row with future reset timestamp
+    // Prefer rows with explicit pct and action===2 compute rows
     const byKey = new Map();
     for (const r of rows) {
       if (!r.resetsAt || r.resetsAt <= now) continue;
       const bucket = r.resetsAt - now > 6 * 3600 * 1000 ? "weekly" : "short";
       const existing = byKey.get(bucket);
-      if (!existing || (existing.action !== 2 && r.action === 2)) {
+      const rScore = (r.pct != null ? 2 : 0) + (r.action === 2 ? 1 : 0);
+      const eScore = existing ? (existing.pct != null ? 2 : 0) + (existing.action === 2 ? 1 : 0) : -1;
+      if (!existing || rScore > eScore) {
         byKey.set(bucket, r);
       }
     }
     const shortRow = byKey.get("short") || null;
     const weeklyRow = byKey.get("weekly") || null;
+    const isLimitReachedUI = !!(document.body && /Limit reached/i.test(document.body.innerText || ""));
+    const resolvePct = (row, prevPct) => {
+      if (row && row.pct != null) return row.pct;
+      if (row && isLimitReachedUI) return 100;
+      return typeof prevPct === "number" ? prevPct : 0;
+    };
 
     const fmtReset = (ms) => {
       if (!ms) return "未知重置时间";
@@ -68,10 +77,10 @@
     };
 
     return {
-      currentPercent: shortRow ? shortRow.pct : (prevData ? prevData.currentPercent : 0),
+      currentPercent: resolvePct(shortRow, prevData ? prevData.currentPercent : undefined),
       currentReset: shortRow ? fmtReset(shortRow.resetsAt) : (prevData ? prevData.currentReset : "暂无数据"),
       currentResetsAtMs: shortRow && shortRow.resetsAt ? shortRow.resetsAt : (prevData ? prevData.currentResetsAtMs || null : null),
-      weeklyPercent: weeklyRow ? weeklyRow.pct : (prevData ? prevData.weeklyPercent : 0),
+      weeklyPercent: resolvePct(weeklyRow, prevData ? prevData.weeklyPercent : undefined),
       weeklyReset: weeklyRow ? fmtReset(weeklyRow.resetsAt) : (prevData ? prevData.weeklyReset : "暂无数据"),
       weeklyResetsAtMs: weeklyRow && weeklyRow.resetsAt ? weeklyRow.resetsAt : (prevData ? prevData.weeklyResetsAtMs || null : null)
     };
@@ -202,8 +211,8 @@
 
     // Inner Pill HTML
     container.innerHTML = `
-      <div class="gemini-usage-pill" id="gt-pill-btn" title="Click to view details">
-        <span class="gt-pill-label">Usage:</span>
+      <div class="gemini-usage-pill" id="gt-pill-btn" title="点击查看用量详情">
+        <span class="gt-pill-label">已用:</span>
         <span class="gt-pill-value" id="gt-pill-val">--%</span>
         <div class="gt-pill-track">
           <div class="gt-pill-indicator" id="gt-pill-indicator"></div>
@@ -216,7 +225,7 @@
       </button>
       <div class="gemini-usage-dropdown" id="gt-dropdown">
         <div class="gt-dropdown-header">
-          <h3>Gemini Usage</h3>
+          <h3>Gemini 已用额度</h3>
           <div style="display: flex; align-items: center; gap: 8px;">
             <button class="gt-action-btn" id="gt-refresh-btn" title="Refresh Usage">
               <svg viewBox="0 0 24 24" width="14" height="14">
@@ -230,8 +239,8 @@
           <!-- Current Usage -->
           <div class="gt-usage-section">
             <div class="gt-section-title-row">
-              <span class="gt-section-title">Current Limit</span>
-              <span class="gt-section-value" id="gt-current-val">--% used</span>
+              <span class="gt-section-title">5h 周期限额</span>
+              <span class="gt-section-value" id="gt-current-val">--% 已用</span>
             </div>
             <div class="gt-dropdown-track">
               <div class="gt-dropdown-indicator" id="gt-current-indicator"></div>
@@ -242,8 +251,8 @@
           <!-- Weekly Usage -->
           <div class="gt-usage-section" style="margin-top: 8px;">
             <div class="gt-section-title-row">
-              <span class="gt-section-title">Weekly Limit</span>
-              <span class="gt-section-value" id="gt-weekly-val">--% used</span>
+              <span class="gt-section-title">本周总限额</span>
+              <span class="gt-section-value" id="gt-weekly-val">--% 已用</span>
             </div>
             <div class="gt-dropdown-track">
               <div class="gt-dropdown-indicator" id="gt-weekly-indicator" style="background-color: var(--gt-accent-weekly);"></div>
@@ -426,7 +435,7 @@
     }
 
     // Update dropdown details
-    if (curVal) curVal.textContent = `${usageData.currentPercent}% used`;
+    if (curVal) curVal.textContent = `${usageData.currentPercent}% 已用`;
     if (curIndicator) {
       curIndicator.style.width = `${usageData.currentPercent}%`;
       if (usageData.currentPercent < 50) {
@@ -439,7 +448,7 @@
     }
     if (curReset) curReset.textContent = usageData.currentReset;
 
-    if (wkVal) wkVal.textContent = `${usageData.weeklyPercent}% used`;
+    if (wkVal) wkVal.textContent = `${usageData.weeklyPercent}% 已用`;
     if (wkIndicator) wkIndicator.style.width = `${usageData.weeklyPercent}%`;
     if (wkReset) wkReset.textContent = usageData.weeklyReset;
   }
