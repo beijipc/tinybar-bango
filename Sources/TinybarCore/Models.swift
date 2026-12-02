@@ -4,6 +4,7 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable, Comparable {
     case claude
     case codex
     case gemini
+    case geminiWeb
     case cursor
     case opencode
     case copilot
@@ -13,7 +14,8 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable, Comparable {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
-        case .gemini: "Gemini"
+        case .gemini: "Antigravity"
+        case .geminiWeb: "Gemini"
         case .cursor: "Cursor"
         case .opencode: "OpenCode Go"
         case .copilot: "Copilot"
@@ -27,6 +29,7 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable, Comparable {
         case .claude: "claude"
         case .codex: "codex"
         case .gemini: "agy"
+        case .geminiWeb: nil
         case .cursor: nil
         case .opencode: "opencode"
         case .copilot: "copilot"
@@ -38,6 +41,7 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable, Comparable {
     public var loginHint: String {
         switch self {
         case .claude, .codex, .gemini: "run `\(cliCommand!)` once to refresh"
+        case .geminiWeb: "open Gemini App to refresh"
         case .cursor: "open Cursor or sign in at cursor.com"
         case .opencode: "run `opencode auth login`"
         case .copilot: "run `copilot login` or `gh auth login`"

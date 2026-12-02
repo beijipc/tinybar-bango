@@ -440,3 +440,39 @@ private func statusPage(grokCom: String = "available", imagine: String = "availa
     #expect(throws: (any Error).self) { try StatusFeed.xAI(Data(#"{"products":[]}"#.utf8), base: statusBase) }
     #expect(throws: (any Error).self) { try StatusFeed.xAI(Data("<html>".utf8), base: statusBase) }
 }
+
+@Test func grokBotCacheFollowsActiveAccountSlot() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("grok-bot-cache-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    func writeBlob(_ key: String, _ json: String) throws {
+        let name = GrokBotCache.base32LowerNoPad(Data(key.utf8)) + ".blob"
+        try Data(json.utf8).write(to: dir.appendingPathComponent(name))
+    }
+
+    let accountA = "google-oauth2|user_A"
+    let accountB = "github|user_B"
+    try writeBlob("sand.client.slice.client-meta.account-slot", #"{"schemaVersion":1,"value":"\#(accountA)"}"#)
+    try writeBlob(
+        "sand.client.slice.account.\(GrokBotCache.encodeURIComponent(accountA)).weekly-usage.cache",
+        #"{"schemaVersion":3,"value":{"kind":"present","reading":{"usage":{"percentUsed":35.2,"nextResetMs":1796378127059,"grokPlanLabel":"Grok Bot Plan"},"readAtMs":1796113199047}}}"#
+    )
+    try writeBlob(
+        "sand.client.slice.account.\(GrokBotCache.encodeURIComponent(accountB)).weekly-usage.cache",
+        #"{"schemaVersion":3,"value":{"kind":"present","reading":{"usage":{"percentUsed":78.5,"nextResetMs":1796400000000,"grokPlanLabel":"SuperGrok"},"readAtMs":1796113200000}}}"#
+    )
+
+    let cache = GrokBotCache(persistenceDir: dir)
+    #expect(cache.isAvailable())
+    let snapA = try cache.fetch(now: Date(timeIntervalSince1970: 1_796_113_200))
+    #expect(snapA.plan == "Grok Bot Plan")
+    #expect(snapA.windows.first?.id == "weekly")
+    #expect(snapA.windows.first?.usedPercent == 35.2)
+
+    // Simulate switching account in Grok Bot desktop app
+    try writeBlob("sand.client.slice.client-meta.account-slot", #"{"schemaVersion":1,"value":"\#(accountB)"}"#)
+    let snapB = try cache.fetch(now: Date(timeIntervalSince1970: 1_796_113_200))
+    #expect(snapB.plan == "SuperGrok")
+    #expect(snapB.windows.first?.usedPercent == 78.5)
+}

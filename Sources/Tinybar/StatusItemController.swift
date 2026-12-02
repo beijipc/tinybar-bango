@@ -151,6 +151,7 @@ enum RingIcon {
         ])
         // Codex (OpenAI's mark), Cursor, OpenCode, Copilot and Grok are monochrome, like the menu bar itself.
         case .codex, .cursor, .opencode, .copilot, .grok: nil
+        case .geminiWeb: .solid(NSColor(srgbRed: 0.42, green: 0.48, blue: 0.98, alpha: 1))
         }
     }
 

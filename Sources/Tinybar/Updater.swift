@@ -118,21 +118,23 @@ final class Updater {
     }
 
     func install() {
-        guard let release else { return }
-        if case .preparing = state { return }
-        guard let brew else {
-            // Not a Homebrew install: the release page has the zip.
-            NSWorkspace.shared.open(release.url)
-            return
-        }
-        state = .preparing(release)
-        Task {
-            let outcome = await Self.prepare(brew: brew, version: release.version, log: log)
-            guard outcome == nil else {
-                state = .failed(release, outcome!)
-                return
-            }
-            swap(brew: brew, release: release)
+        let targetVersion = release?.version ?? "最新版"
+        let prompt = "请帮我把 /Users/jlh/.gemini/antigravity/scratch/tinybar 执行 git pull --rebase 升级到官方 \(targetVersion)，保留我的本地定制并重新编译替换 /Applications/Tinybar.app"
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "当前为本地定制版 Tinybar，请勿直接升级"
+        alert.informativeText = """
+        当前版本已包含你的本地定制（Antigravity 改名、Grok Bot 双账号周额度联动、网页版 Gemini 额度接收）。
+        如果直接覆盖升级，这些定制功能会全部丢失！
+
+        正确升级方式：在 Antigravity 中对源码目录执行 git pull --rebase 后重新编译替换。
+        """
+        alert.addButton(withTitle: "知道了")
+        alert.addButton(withTitle: "复制升级指令")
+        let response = alert.runModal()
+        if response == .alertSecondButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(prompt, forType: .string)
         }
     }
 

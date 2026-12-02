@@ -5,32 +5,41 @@ import Foundation
 public struct GrokProvider: UsageProvider {
     public let id = ProviderID.grok
     private let logins: GrokLogins
+    private let botCache: GrokBotCache?
     private let session: URLSession
 
     public init(session: URLSession = .tinybar) {
-        self.init(logins: GrokLogins(), session: session)
+        self.init(logins: GrokLogins(), botCache: GrokBotCache(), session: session)
     }
 
-    init(logins: GrokLogins, session: URLSession = .tinybar) {
+    init(logins: GrokLogins, botCache: GrokBotCache? = nil, session: URLSession = .tinybar) {
         self.logins = logins
+        self.botCache = botCache
         self.session = session
     }
 
     public func isConfigured() -> Bool {
-        logins.find() != nil
+        logins.find() != nil || (botCache?.isAvailable() == true)
     }
 
     public func identity() -> LoginIdentity? {
-        logins.find().flatMap { login in
-            login.email.map { LoginIdentity(email: $0, organization: login.team?.id, organizationName: login.team?.name) }
+        if let login = logins.find() {
+            return login.email.map { LoginIdentity(email: $0, organization: login.team?.id, organizationName: login.team?.name) }
         }
+        if let account = botCache?.activeAccountID() {
+            return LoginIdentity(email: account, organization: nil, organizationName: nil)
+        }
+        return nil
     }
 
     public func fetch() async throws -> ProviderSnapshot {
-        guard let login = logins.find(), let base = logins.apiBase else { throw ProviderError.notConfigured }
-        if let ends = login.expiresAt, ends <= Date() { throw ProviderError.loginExpired }
-        guard HTTP.isHeaderSafe(login.token) else { throw ProviderError.loginExpired }
-        return try await GrokUsageAPI.fetch(base: base, login: login, session: session)
+        if let login = logins.find(), let base = logins.apiBase {
+            if let ends = login.expiresAt, ends <= Date() { throw ProviderError.loginExpired }
+            guard HTTP.isHeaderSafe(login.token) else { throw ProviderError.loginExpired }
+            return try await GrokUsageAPI.fetch(base: base, login: login, session: session)
+        }
+        guard let botCache else { throw ProviderError.notConfigured }
+        return try botCache.fetch()
     }
 }
 

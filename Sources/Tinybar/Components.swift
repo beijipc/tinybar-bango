@@ -360,6 +360,7 @@ extension ProviderID {
         case .claude: "claude.ai"
         case .codex: "chatgpt.com"
         case .gemini: "antigravity.google"
+        case .geminiWeb: "gemini.google.com"
         case .cursor: "cursor.com"
         case .opencode: "opencode.ai"
         case .copilot: "github.com"
@@ -374,6 +375,7 @@ extension ProviderID {
         case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         case .codex: .primary
         case .gemini: Gemini.blue
+        case .geminiWeb: Color(red: 0.42, green: 0.48, blue: 0.98)
         case .cursor: .gray
         // Its mark is monochrome like Codex's and Cursor's, which charts couldn't tell apart.
         case .opencode: Color(red: 0.13, green: 0.65, blue: 0.62)

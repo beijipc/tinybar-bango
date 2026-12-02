@@ -75,6 +75,7 @@ final class AppModel {
     @ObservationIgnored private var logRoots: [URL]
     @ObservationIgnored private var logWatcher: LogWatcher
     private var alertPlanner: LimitAlertPlanner
+    private var geminiWebBridge: GeminiWebBridgeServer?
 
     private var pollTimer: Timer?
     private var isAsleep = false
@@ -98,6 +99,7 @@ final class AppModel {
             .claude: ClaudeProvider(allowBrowser: { browserFlags.isEnabled(.claude) }),
             .codex: CodexProvider(allowBrowser: { browserFlags.isEnabled(.codex) }),
             .gemini: GeminiProvider(),
+            .geminiWeb: GeminiWebProvider(),
             .cursor: CursorProvider(),
             .opencode: OpenCodeProvider(),
             .copilot: CopilotProvider(isOptedIn: { Settings.isTurnedOn(.copilot) }),
@@ -116,6 +118,17 @@ final class AppModel {
         where settings.isEnabled(id, detected: source.isConfigured() || loginFolders.contains { $0.provider == id }) {
             providers[id] = ProviderState()
         }
+        let bridge = GeminiWebBridgeServer { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.providers[.geminiWeb] == nil, self.settings.isEnabled(.geminiWeb, detected: true) {
+                    self.providers[.geminiWeb] = ProviderState()
+                }
+                await self.refresh(force: true)
+            }
+        }
+        bridge.start()
+        self.geminiWebBridge = bridge
     }
 
     var enabledProviders: [ProviderID] { providers.keys.sorted() }
